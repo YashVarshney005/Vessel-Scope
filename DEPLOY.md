@@ -87,10 +87,18 @@ git remote add space https://huggingface.co/spaces/<HF_USER>/kidney-vessel-detec
 git push space main
 ```
 
-### Option B: Upload directly via `hf upload`
+### Option B: Upload directly via Python `HfApi` (recommended on Windows PowerShell)
 ```powershell
-hf upload <HF_USER>/kidney-vessel-detector . . --repo-type space --exclude "weights/*" --exclude "*.pth" --exclude "*.safetensors" --exclude "frontend/node_modules/*" --exclude ".git/*" --exclude "__pycache__/*" --exclude ".pytest_cache/*" --exclude "*.env*" --commit-message "Deploy VesselScope app"
+$env:HF_HUB_DISABLE_XET="1"
+python -c "from huggingface_hub import HfApi; HfApi().upload_folder(repo_id='<HF_USER>/kidney-vessel-detector', repo_type='space', folder_path='.', ignore_patterns=['weights/**', '*.pth', '*.safetensors', 'frontend/node_modules/**', '.git/**', '__pycache__/**', '.pytest_cache/**', '*.log', '*.env*'], commit_message='Deploy VesselScope app')"
 ```
+
+### Option C: Push to GitHub as well
+```powershell
+git remote add origin https://github.com/<GITHUB_USER>/<REPO_NAME>.git
+git push -u origin main
+```
+*(Because `.gitignore` ignores `weights/`, `*.pth`, `*.safetensors`, and tokens, pushing `main` to GitHub never uploads checkpoints or secrets.)*
 
 Watch the Space build and startup logs until it is `RUNNING`:
 

@@ -97,6 +97,7 @@
   display: flex;
   align-items: center;
   gap: 0.9rem;
+  min-width: 0;
   padding: 1rem 1.15rem;
   background: var(--bg-panel);
   border: 1.5px dashed var(--border-subtle);
@@ -153,6 +154,7 @@
   flex-direction: column;
   justify-content: center;
   gap: 0.45rem;
+  min-width: 0;
   padding: 0.7rem 0.9rem;
   background: var(--bg-panel);
   border: 1px solid var(--border-subtle);
@@ -743,10 +745,10 @@
 
 @media (max-width: 1080px) {
   .input-dock {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .workspace-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .canvas-viewport {
     height: 460px;
@@ -757,8 +759,11 @@
   .main-content {
     padding: 1rem;
   }
+  .dropzone-copy strong {
+    white-space: normal;
+  }
   .samples-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .canvas-viewport {
     height: 360px;

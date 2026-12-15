@@ -105,6 +105,8 @@ def test_marking_ui_sample_tiff_and_controls(live_server_url):
         assert m_page.locator(".static-organ-backdrop").is_visible()
         assert m_page.locator(".hero-tile-frame.is-static-visible").is_visible()
         assert m_page.locator("#tool").is_visible()
+        overflow = m_page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        assert overflow <= 1, f"Mobile horizontal overflow: {overflow}px"
         mobile_ctx.close()
 
         browser.close()
