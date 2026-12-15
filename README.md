@@ -79,25 +79,38 @@ Measured locally on CPU (`torch 2.9.1+cpu`) and on the deployed Hugging Face Zer
 
 ---
 
-## Run Locally & Offline Mode (Your Own GPU / CPU)
+## Offline Mode (Run Everything on Your Own GPU / CPU)
 
-If the Hugging Face Space's daily ZeroGPU quota is exhausted (or you want to run everything privately offline on your own device's GPU or CPU):
+If the Hugging Face Space's daily ZeroGPU quota is exhausted—or if you want to keep histology slides 100% local without internet access—you can run the full website and all 4 model weights on your own computer's GPU or CPU.
 
-1. Place the four weight files (`fold0_best.safetensors` / `.pth`, `fold1_best.*`, `fold10_best.*`, `fold11_best.*`) into `weights/`.
-2. Install Python dependencies and start the server (`python app.py` uses CUDA GPU automatically if available, otherwise CPU, and `@spaces.GPU` is a local no-op; you can also force a device with `VESSEL_DEVICE=cpu` or `VESSEL_DEVICE=cuda`):
-   ```bash
-   pip install -r requirements.txt
-   python app.py
-   ```
-3. Either:
-   - Open `http://127.0.0.1:7860` directly in your browser (100% offline), **or**
-   - On the public website (<https://yashvarshney05-kidney-vessel-detector.hf.space/>), switch **Compute Target → Offline · Local** (default `http://127.0.0.1:7860`) and click **Connect** to run inference on your own device's GPU/CPU.
-4. *(Optional)* Rebuild the frontend into `static/` after editing `frontend/`:
-   ```bash
-   cd frontend
-   npm install
-   npm run build
-   ```
+### 1. One-time local setup
+```bash
+git clone https://github.com/YashVarshney005/Vessel-Scope
+cd Vessel-Scope
+pip install -r requirements.txt
+```
+Place the four checkpoint files (`fold0_best.safetensors` / `.pth`, `fold1_best.*`, `fold10_best.*`, `fold11_best.*`) into `weights/` (or set `HF_WEIGHTS_REPO` + `HF_TOKEN` once to download them into `weights/` for future offline use).
+
+### 2. Start the local server
+```bash
+python app.py
+```
+- Uses your NVIDIA **CUDA GPU** automatically if available, otherwise falls back to **CPU** (no code edits needed; `@spaces.GPU` is a local no-op).
+- Optional flags / environment variables:
+  - `python app.py --port 7860` (change port if `7860` is busy)
+  - `VESSEL_DEVICE=cpu` or `VESSEL_DEVICE=cuda` (force CPU or GPU)
+
+### 3. Two ways to use Offline Mode
+- **Option A — 100% Offline in your browser:** Open <http://127.0.0.1:7860> directly. The entire UI, samples, polygon overlay engine, and exports run locally with zero internet required.
+- **Option B — Connect the live public website to your own device:** On <https://yashvarshney05-kidney-vessel-detector.hf.space/>, switch **Compute Target → Offline · Local** (default `http://127.0.0.1:7860`) and click **Connect**. When ZeroGPU quota runs out, the error bar also shows a one-click **Switch to Offline / Local Device** button. Your browser connects directly to your local `app.py` instance (`CORS` + Private Network Access headers are enabled automatically outside Hugging Face Spaces).
+
+### 4. Rebuilding the frontend *(optional)*
+Only needed if you edit files inside `frontend/`:
+```bash
+cd frontend
+npm install
+npm run build
+```
 
 ## Tests & Deployment
 
