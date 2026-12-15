@@ -11,6 +11,9 @@ pinned: false
 
 # VesselScope — HuBMAP Kidney PAS Vessel Detector
 
+**Live App:** <https://yashvarshney05-kidney-vessel-detector.hf.space/>  
+**Source:** <https://github.com/YashVarshney005/Vessel-Scope>
+
 Outlines blood vessels (capillaries, arterioles, venules) in PAS-stained human kidney tiles using a 4-fold **Mask R-CNN ResNet50-FPN v2** ensemble with flip test-time augmentation.
 
 ## Run locally (CPU or GPU)
