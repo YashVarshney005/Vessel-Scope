@@ -189,20 +189,39 @@ export async function detectVessels({
   const image_b64 = arrayBufferToBase64(buffer);
 
   try {
-    const job = client.submit("/detect", {
-      image_b64,
-      mode,
-      filename,
-    });
+    // 5th arg all_events=true ensures Gradio yields real status/queue/error events
+    const job = client.submit(
+      "/detect",
+      {
+        image_b64,
+        mode,
+        filename,
+      },
+      null,
+      null,
+      true
+    );
 
     let output = null;
     for await (const event of job) {
       if (event.type === "status") {
-        if (event.stage === "pending" || event.stage === "queued") {
+        if (event.stage === "error") {
+          const errText = event.message || event.title || "Detection failed on the server.";
+          throw new Error(errText);
+        }
+        if (event.stage === "generating" || event.original_msg === "process_starts") {
+          const scopeLabel = isLocal ? "on your device" : "on ZeroGPU";
+          onStatus?.({
+            stage: "detecting",
+            message:
+              mode === "quick"
+                ? `Detecting vessels ${scopeLabel} (Quick: 1 model × 1 view @ 1024)…`
+                : `Detecting vessels ${scopeLabel} (Full: 4 models × 3 views @ 1280)…`,
+          });
+        } else if (event.stage === "pending" || event.stage === "queued") {
+          const pos = event.queue_position ?? event.position;
           const posText =
-            typeof event.queue_position === "number"
-              ? ` (position ${event.queue_position + 1})`
-              : "";
+            typeof pos === "number" ? ` (position ${pos + 1})` : "";
           const etaText =
             typeof event.eta === "number" && event.eta > 0
               ? ` · ~${Math.ceil(event.eta)}s wait`
@@ -212,29 +231,13 @@ export async function detectVessels({
             message: isLocal
               ? `Queued on your device${posText}…`
               : `Waiting for GPU${posText}${etaText}…`,
-            queuePosition: event.queue_position,
+            queuePosition: pos,
             eta: event.eta,
           });
-        } else if (event.stage === "generating") {
-          const scopeLabel = isLocal ? "on your device" : "on ZeroGPU";
-          onStatus?.({
-            stage: "detecting",
-            message:
-              mode === "quick"
-                ? `Detecting vessels ${scopeLabel} (Quick: 1 model × 1 view @ 1024)…`
-                : `Detecting vessels ${scopeLabel} (Full: 4 models × 3 views @ 1280)…`,
-          });
-        } else if (event.stage === "error") {
-          throw new Error(event.message || "Detection failed on the server.");
         }
       } else if (event.type === "data") {
         output = Array.isArray(event.data) ? event.data[0] : event.data;
       }
-    }
-
-    if (!output) {
-      const finalRes = await job.result();
-      output = Array.isArray(finalRes?.data) ? finalRes.data[0] : finalRes?.data;
     }
 
     if (!output) {
