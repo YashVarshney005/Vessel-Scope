@@ -24,7 +24,7 @@ def test_api_timings_and_errors():
     assert r_glb.status_code == 200 and len(r_glb.content) < 3_000_000
     print(f"GLB OK: {len(r_glb.content)} bytes")
 
-    client = Client(SPACE_URL)
+    client = Client(SPACE_URL, httpx_kwargs={"timeout": 60.0})
 
     # 1-tile Quick
     tif_bytes = (SAMPLES_DIR / "hubmap_val_00168d1b7522.tif").read_bytes()
