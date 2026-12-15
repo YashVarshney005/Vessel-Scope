@@ -2,6 +2,7 @@ import { Client } from "@gradio/client";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const ALLOWED_EXTENSIONS = [".tif", ".tiff", ".png", ".jpg", ".jpeg"];
+export const DEFAULT_LOCAL_URL = "http://127.0.0.1:7860";
 
 export const SAMPLE_TILES = [
   {
@@ -30,20 +31,56 @@ export const SAMPLE_TILES = [
   },
 ];
 
-let clientPromise = null;
+const clientPromises = new Map();
 
-async function getClient() {
-  if (!clientPromise) {
-    clientPromise = Client.connect(window.location.origin).catch((err) => {
-      clientPromise = null;
-      throw err;
-    });
-  }
-  return clientPromise;
+export function normalizeBaseUrl(url) {
+  return (url || window.location.origin).trim().replace(/\/+$/, "");
 }
 
-export function resetClient() {
-  clientPromise = null;
+async function getClient(baseUrl) {
+  const key = normalizeBaseUrl(baseUrl);
+  if (!clientPromises.has(key)) {
+    const p = Client.connect(key).catch((err) => {
+      clientPromises.delete(key);
+      throw err;
+    });
+    clientPromises.set(key, p);
+  }
+  return clientPromises.get(key);
+}
+
+export function resetClient(baseUrl) {
+  if (baseUrl) {
+    clientPromises.delete(normalizeBaseUrl(baseUrl));
+  } else {
+    clientPromises.clear();
+  }
+}
+
+export async function probeEndpoint(baseUrl) {
+  const clean = normalizeBaseUrl(baseUrl);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5000);
+  try {
+    const resp = await fetch(`${clean}/health`, {
+      method: "GET",
+      mode: "cors",
+      signal: ctrl.signal,
+    });
+    if (!resp.ok) {
+      throw new Error(`Health check returned HTTP ${resp.status}.`);
+    }
+    return await resp.json();
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      throw new Error(`Timed out connecting to ${clean}. Is python app.py running?`);
+    }
+    throw new Error(
+      `Cannot reach local server at ${clean}. Start it on your device with "python app.py".`
+    );
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function validateFileMeta(file) {
@@ -78,7 +115,7 @@ export function arrayBufferToBase64(buffer) {
   return btoa(binary);
 }
 
-export function classifyServerError(err) {
+export function classifyServerError(err, baseUrl) {
   const raw =
     (typeof err === "string" ? err : err?.message || err?.title || "") ||
     "Unexpected error during vessel detection.";
@@ -89,35 +126,59 @@ export function classifyServerError(err) {
     lower.includes("runs limit") ||
     lower.includes("zerogpu")
   ) {
-    return "Daily ZeroGPU quota reached for your session. Sign in to Hugging Face for a higher quota, switch to Quick mode, or try again later.";
+    const wrapped = new Error(
+      "Daily ZeroGPU quota reached for your Hugging Face session. Switch to Offline / Local Device mode below to run all 4 model weights on your own GPU or CPU."
+    );
+    wrapped.isQuotaError = true;
+    return wrapped;
   }
   if (lower.includes("queue") && (lower.includes("full") || lower.includes("timeout"))) {
-    return "The GPU queue is currently busy. Please wait a moment and try again.";
+    return new Error("The GPU queue is currently busy. Please wait a moment or switch to Offline / Local Device mode.");
   }
   if (
     lower.includes("failed to fetch") ||
     lower.includes("networkerror") ||
     lower.includes("503") ||
     lower.includes("502") ||
-    lower.includes("econnrefused")
+    lower.includes("econnrefused") ||
+    lower.includes("could not connect")
   ) {
-    resetClient();
-    return "Could not reach the inference server (it may still be starting up). Please retry in a few seconds.";
+    resetClient(baseUrl);
+    const target = normalizeBaseUrl(baseUrl);
+    if (target !== normalizeBaseUrl(window.location.origin)) {
+      return new Error(
+        `Could not reach your local server at ${target}. Make sure "python app.py" is running on your device.`
+      );
+    }
+    return new Error(
+      "Could not reach the inference server (it may still be starting up). Please retry in a few seconds or switch to Offline mode."
+    );
   }
-  return raw;
+  return new Error(raw);
 }
 
-export async function detectVessels({ buffer, filename, mode = "full", onStatus }) {
+export async function detectVessels({
+  buffer,
+  filename,
+  mode = "full",
+  baseUrl,
+  onStatus,
+}) {
+  const targetUrl = normalizeBaseUrl(baseUrl);
+  const isLocal = targetUrl !== normalizeBaseUrl(window.location.origin);
+
   onStatus?.({
     stage: "connecting",
-    message: "Connecting to inference server (cold start may take a moment)…",
+    message: isLocal
+      ? `Connecting to your local device (${targetUrl})…`
+      : "Connecting to inference server (cold start may take a moment)…",
   });
 
   let client;
   try {
-    client = await getClient();
+    client = await getClient(targetUrl);
   } catch (err) {
-    throw new Error(classifyServerError(err));
+    throw classifyServerError(err, targetUrl);
   }
 
   onStatus?.({
@@ -148,17 +209,20 @@ export async function detectVessels({ buffer, filename, mode = "full", onStatus 
               : "";
           onStatus?.({
             stage: "queued",
-            message: `Waiting for GPU${posText}${etaText}…`,
+            message: isLocal
+              ? `Queued on your device${posText}…`
+              : `Waiting for GPU${posText}${etaText}…`,
             queuePosition: event.queue_position,
             eta: event.eta,
           });
         } else if (event.stage === "generating") {
+          const scopeLabel = isLocal ? "on your device" : "on ZeroGPU";
           onStatus?.({
             stage: "detecting",
             message:
               mode === "quick"
-                ? "Detecting vessels (Quick: 1 model × 1 view @ 1024)…"
-                : "Detecting vessels (Full: 4 models × 3 views @ 1280)…",
+                ? `Detecting vessels ${scopeLabel} (Quick: 1 model × 1 view @ 1024)…`
+                : `Detecting vessels ${scopeLabel} (Full: 4 models × 3 views @ 1280)…`,
           });
         } else if (event.stage === "error") {
           throw new Error(event.message || "Detection failed on the server.");
@@ -180,6 +244,6 @@ export async function detectVessels({ buffer, filename, mode = "full", onStatus 
     onStatus?.({ stage: "done", message: "Done" });
     return output;
   } catch (err) {
-    throw new Error(classifyServerError(err));
+    throw classifyServerError(err, targetUrl);
   }
 }

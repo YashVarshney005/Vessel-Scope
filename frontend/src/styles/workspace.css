@@ -577,6 +577,91 @@
   color: var(--text-muted);
 }
 
+.quota-switch-btn {
+  margin-left: 0.5rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-primary);
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.offline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding-top: 0.2rem;
+}
+
+.offline-url-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.offline-url-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-solid);
+  color: var(--text-main);
+  font-size: 0.78rem;
+}
+
+.offline-status {
+  margin: 0;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+}
+
+.offline-ok {
+  background: var(--bg-mint);
+  border: 1px solid var(--border-mint);
+  color: var(--accent-teal);
+}
+
+.offline-warn {
+  background: var(--bg-note-warn);
+  border-left: 3px solid var(--accent-amber);
+  color: var(--text-note-warn);
+}
+
+.offline-help {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.offline-steps {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.offline-cmd-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tint);
+  border: 1px solid var(--border-subtle);
+}
+
+.offline-cmd-box code {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.71rem;
+  color: var(--text-main);
+  word-break: break-all;
+}
+
 .inline-note {
   margin: 0;
   padding: 0.5rem 0.65rem;

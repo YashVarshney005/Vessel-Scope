@@ -23,6 +23,23 @@ def test_health_and_root(live_server_url):
     assert r_root.status_code == 200
     assert "VesselScope" in r_root.text
 
+    # Verify cross-origin + Private Network Access headers for Offline/Local mode from HF Space
+    r_opt = httpx.options(
+        f"{live_server_url}/health",
+        headers={
+            "Origin": "https://yashvarshney05-kidney-vessel-detector.hf.space",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Private-Network": "true",
+        },
+        timeout=10,
+    )
+    assert r_opt.status_code == 200
+    assert (
+        r_opt.headers.get("access-control-allow-origin")
+        == "https://yashvarshney05-kidney-vessel-detector.hf.space"
+    )
+    assert r_opt.headers.get("access-control-allow-private-network") == "true"
+
 
 def test_detect_api_quick_tiff_and_errors(live_server_url):
     client = Client(live_server_url)

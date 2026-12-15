@@ -33,6 +33,9 @@ def test_marking_ui_sample_tiff_and_controls(live_server_url):
                     "ERR_NAME_NOT_RESOLVED" in text and "127.0.0.1" not in loc_url
                 ):
                     return
+                # Negative probe test intentionally hits dead port 7999
+                if "ERR_CONNECTION_REFUSED" in text and ":7999/" in loc_url:
+                    return
                 console_errors.append(f"{text} ({loc_url})")
 
         page.on("console", on_console)
@@ -53,6 +56,18 @@ def test_marking_ui_sample_tiff_and_controls(live_server_url):
         assert page.evaluate("() => document.documentElement.dataset.theme") == "dark"
         page.get_by_role("button", name="Switch to light mode").click()
         assert page.evaluate("() => document.documentElement.dataset.theme") == "light"
+
+        # Verify Offline / Local Device mode switch + unreachable port message + working local endpoint
+        page.get_by_role("radio", name="Offline").click()
+        page.locator("#local-endpoint-input").fill("http://127.0.0.1:7999")
+        page.get_by_role("button", name="Check local server connection").click()
+        page.locator(".offline-status.offline-warn").wait_for(state="visible", timeout=10000)
+
+        page.locator("#local-endpoint-input").fill(live_server_url)
+        page.get_by_role("button", name="Check local server connection").click()
+        page.locator(".offline-status.offline-ok").wait_for(state="visible", timeout=10000)
+        assert "models ready" in page.locator(".offline-status.offline-ok").inner_text()
+        page.get_by_role("radio", name="Cloud").click()
 
         # Each story section renders its own visual right in that section
         assert page.locator("#hero .kidney-artwork-img").is_visible()

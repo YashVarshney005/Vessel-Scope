@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import base64
 import binascii
 import os
@@ -20,8 +21,10 @@ os.environ.setdefault("GRADIO_SSR_MODE", "false")
 import spaces  # noqa: E402  (must be imported before torch for ZeroGPU)
 import gradio as gr  # noqa: E402
 import numpy as np  # noqa: E402
+import torch  # noqa: E402
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
+from starlette.middleware.cors import CORSMiddleware  # noqa: E402
 
 import vessel_core as vc  # noqa: E402
 import vessel_engine as ve  # noqa: E402
@@ -31,8 +34,22 @@ WEIGHTS_DIR = ROOT / "weights"
 STATIC_DIR = ROOT / "static"
 SAMPLES_DIR = ROOT / "samples"
 
+
+def _select_device() -> torch.device:
+    requested = os.environ.get("VESSEL_DEVICE", "auto").strip().lower()
+    if requested == "cpu":
+        return torch.device("cpu")
+    if requested == "cuda":
+        if not torch.cuda.is_available():
+            raise RuntimeError("VESSEL_DEVICE=cuda requested, but CUDA is not available.")
+        return torch.device("cuda")
+    return vc.DEVICE
+
+
+ACTIVE_DEVICE = _select_device()
+
 # Load all 4 models once at startup on GPU (or CPU locally)
-MODELS = ve.load_all_models(WEIGHTS_DIR, device=vc.DEVICE)
+MODELS = ve.load_all_models(WEIGHTS_DIR, device=ACTIVE_DEVICE)
 
 
 def _estimate_gpu_duration(img_rgb: np.ndarray, mode: str = "full") -> int:
@@ -47,7 +64,7 @@ def _estimate_gpu_duration(img_rgb: np.ndarray, mode: str = "full") -> int:
 def _detect_on_gpu(img_rgb: np.ndarray, mode: str) -> dict[str, Any]:
     """Run model inference on GPU (no-op decorator when running locally)."""
     t0 = time.perf_counter()
-    masks, scores = ve.detect_masks(img_rgb, MODELS, mode=mode, device=vc.DEVICE)
+    masks, scores = ve.detect_masks(img_rgb, MODELS, mode=mode, device=ACTIVE_DEVICE)
     detections = ve.masks_to_detections(masks, scores)
     return {
         "detections": detections,
@@ -67,7 +84,32 @@ def _decode_base64_payload(payload: str) -> bytes:
         raise ValueError("Could not decode base64 image upload; file may be corrupt.") from exc
 
 
-app = gr.Server(title="Kidney Vessel Detector")
+class VesselServer(gr.Server):
+    """Gradio Server that permits cross-origin local connections in Offline mode."""
+
+    def build_middleware_stack(self):
+        inner = super().build_middleware_stack()
+        if os.environ.get("SPACE_ID"):
+            return inner
+        return CORSMiddleware(
+            inner,
+            allow_origins=[
+                "https://yashvarshney05-kidney-vessel-detector.hf.space",
+                "https://huggingface.co",
+                "http://127.0.0.1:7860",
+                "http://127.0.0.1:5173",
+                "http://localhost:7860",
+                "http://localhost:5173",
+            ],
+            allow_origin_regex=r"^https://.*\.hf\.space$",
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+            allow_private_network=True,
+        )
+
+
+app = VesselServer(title="Kidney Vessel Detector")
 
 if (STATIC_DIR / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
@@ -83,9 +125,10 @@ if SAMPLES_DIR.is_dir():
 def health() -> JSONResponse:
     return JSONResponse({
         "status": "ok",
-        "device": vc.DEVICE.type,
+        "device": ACTIVE_DEVICE.type,
         "models_loaded": list(MODELS.keys()),
         "quick_fold": ve.QUICK_FOLD,
+        "offline_capable": True,
     })
 
 
@@ -147,9 +190,15 @@ def detect(image_b64: str, mode: str = "full", filename: str = "tile.png") -> di
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", os.environ.get("GRADIO_SERVER_PORT", 7860)))
+    parser = argparse.ArgumentParser(description="VesselScope local/Space server")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", os.environ.get("GRADIO_SERVER_PORT", 7860))))
+    parser.add_argument("--host", default="0.0.0.0")
+    args, _ = parser.parse_known_args()
+
+    is_hf_space = bool(os.environ.get("SPACE_ID"))
     app.launch(
-        server_name="0.0.0.0",
-        server_port=port,
+        server_name=args.host,
+        server_port=args.port,
         ssr_mode=False,
+        strict_cors=is_hf_space,
     )

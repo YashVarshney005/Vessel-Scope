@@ -1,17 +1,25 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Cloud,
+  Copy,
   Download,
   FileSpreadsheet,
+  Laptop,
   Loader2,
+  RefreshCw,
   Sparkles,
   Upload,
   Zap,
 } from "lucide-react";
 import {
+  DEFAULT_LOCAL_URL,
   SAMPLE_TILES,
   detectVessels,
+  normalizeBaseUrl,
+  probeEndpoint,
   validateFileMeta,
 } from "../api/vesselClient";
 import { exportDetectionsCsv, exportOverlayPng } from "../utils/exportUtils";
@@ -21,8 +29,42 @@ import DetectionsTable from "./DetectionsTable";
 const DISCLAIMER_TEXT =
   "This is not a final or diagnostic result. It is a research aid that helps you spot vessels. Please verify before relying on it.";
 
+const OFFLINE_RUN_CMD =
+  "git clone https://github.com/YashVarshney005/Vessel-Scope && cd Vessel-Scope && pip install -r requirements.txt && python app.py";
+
+function getInitialTarget() {
+  if (typeof window === "undefined") return "cloud";
+  try {
+    const saved = window.localStorage.getItem("vesselscope-compute-target");
+    if (saved === "offline" || saved === "cloud") return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return "cloud";
+}
+
+function getInitialLocalUrl() {
+  if (typeof window === "undefined") return DEFAULT_LOCAL_URL;
+  try {
+    const saved = window.localStorage.getItem("vesselscope-local-url");
+    if (saved) return saved;
+  } catch {
+    // ignore storage errors
+  }
+  const host = window.location.hostname;
+  if (host === "127.0.0.1" || host === "localhost") {
+    return window.location.origin;
+  }
+  return DEFAULT_LOCAL_URL;
+}
+
 export default function MarkingWorkspace() {
   const fileInputRef = useRef(null);
+
+  const [computeTarget, setComputeTarget] = useState(getInitialTarget); // "cloud" | "offline"
+  const [localUrl, setLocalUrl] = useState(getInitialLocalUrl);
+  const [localHealth, setLocalHealth] = useState({ state: "idle", info: null, error: "" });
+  const [copiedCmd, setCopiedCmd] = useState(false);
 
   const [mode, setMode] = useState("full"); // "full" | "quick"
   const [currentInput, setCurrentInput] = useState(null); // { buffer, filename }
@@ -31,7 +73,7 @@ export default function MarkingWorkspace() {
 
   const [status, setStatus] = useState({ stage: "idle", message: "" });
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [errorMsg, setErrorMsg] = useState("");
+  const [errorState, setErrorState] = useState({ message: "", isQuotaError: false });
   const [result, setResult] = useState(null);
 
   // Instant display controls (client-side only)
@@ -50,6 +92,52 @@ export default function MarkingWorkspace() {
     status.stage === "queued" ||
     status.stage === "detecting";
 
+  const activeBaseUrl = useMemo(
+    () =>
+      computeTarget === "offline"
+        ? normalizeBaseUrl(localUrl || DEFAULT_LOCAL_URL)
+        : normalizeBaseUrl(window.location.origin),
+    [computeTarget, localUrl]
+  );
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("vesselscope-compute-target", computeTarget);
+    } catch {
+      // ignore
+    }
+  }, [computeTarget]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("vesselscope-local-url", localUrl);
+    } catch {
+      // ignore
+    }
+  }, [localUrl]);
+
+  const checkLocalConnection = useCallback(async (targetUrl) => {
+    setLocalHealth({ state: "checking", info: null, error: "" });
+    try {
+      const info = await probeEndpoint(targetUrl);
+      setLocalHealth({ state: "connected", info, error: "" });
+      return info;
+    } catch (err) {
+      setLocalHealth({
+        state: "unreachable",
+        info: null,
+        error: err?.message || "Local server unreachable.",
+      });
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (computeTarget === "offline") {
+      checkLocalConnection(localUrl || DEFAULT_LOCAL_URL);
+    }
+  }, [computeTarget, checkLocalConnection]);
+
   // Live elapsed timer while running
   useEffect(() => {
     if (!isBusy) return;
@@ -61,8 +149,8 @@ export default function MarkingWorkspace() {
     return () => clearInterval(id);
   }, [isBusy]);
 
-  const runDetection = async (inputObj, targetMode) => {
-    setErrorMsg("");
+  const runDetection = async (inputObj, targetMode, overrideBaseUrl) => {
+    setErrorState({ message: "", isQuotaError: false });
     setHoveredId(null);
     setSelectedId(null);
     try {
@@ -70,22 +158,26 @@ export default function MarkingWorkspace() {
         buffer: inputObj.buffer,
         filename: inputObj.filename,
         mode: targetMode,
+        baseUrl: overrideBaseUrl || activeBaseUrl,
         onStatus: setStatus,
       });
       setResult(data);
     } catch (err) {
       setStatus({ stage: "error", message: "Detection stopped" });
-      setErrorMsg(err?.message || "Failed to process image.");
+      setErrorState({
+        message: err?.message || "Failed to process image.",
+        isQuotaError: Boolean(err?.isQuotaError),
+      });
     }
   };
 
   const handleFileSelected = async (file) => {
     if (!file) return;
-    setErrorMsg("");
+    setErrorState({ message: "", isQuotaError: false });
     try {
       validateFileMeta(file);
     } catch (err) {
-      setErrorMsg(err.message);
+      setErrorState({ message: err.message, isQuotaError: false });
       setStatus({ stage: "error", message: "Invalid file" });
       return;
     }
@@ -96,15 +188,15 @@ export default function MarkingWorkspace() {
       setActiveSampleId(null);
       setCurrentInput(nextInput);
       await runDetection(nextInput, mode);
-    } catch (err) {
-      setErrorMsg("Could not read that file from disk.");
+    } catch {
+      setErrorState({ message: "Could not read that file from disk.", isQuotaError: false });
       setStatus({ stage: "error", message: "Read error" });
     }
   };
 
   const handleSampleClick = async (sample) => {
     if (isBusy) return;
-    setErrorMsg("");
+    setErrorState({ message: "", isQuotaError: false });
     setActiveSampleId(sample.id);
     setStatus({ stage: "uploading", message: `Loading sample ${sample.filename}…` });
     try {
@@ -117,7 +209,10 @@ export default function MarkingWorkspace() {
       setCurrentInput(nextInput);
       await runDetection(nextInput, mode);
     } catch (err) {
-      setErrorMsg(err?.message || "Could not load sample tile.");
+      setErrorState({
+        message: err?.message || "Could not load sample tile.",
+        isQuotaError: false,
+      });
       setStatus({ stage: "error", message: "Sample error" });
     }
   };
@@ -127,6 +222,31 @@ export default function MarkingWorkspace() {
     setMode(nextMode);
     if (currentInput) {
       await runDetection(currentInput, nextMode);
+    }
+  };
+
+  const handleSwitchTarget = async (nextTarget) => {
+    if (nextTarget === computeTarget || isBusy) return;
+    setComputeTarget(nextTarget);
+    setErrorState({ message: "", isQuotaError: false });
+    if (nextTarget === "offline") {
+      const url = normalizeBaseUrl(localUrl || DEFAULT_LOCAL_URL);
+      const info = await checkLocalConnection(url);
+      if (info && currentInput) {
+        await runDetection(currentInput, mode, url);
+      }
+    } else if (currentInput) {
+      await runDetection(currentInput, mode, normalizeBaseUrl(window.location.origin));
+    }
+  };
+
+  const handleCopyCmd = async () => {
+    try {
+      await navigator.clipboard.writeText(OFFLINE_RUN_CMD);
+      setCopiedCmd(true);
+      setTimeout(() => setCopiedCmd(false), 1800);
+    } catch {
+      // clipboard unavailable
     }
   };
 
@@ -150,7 +270,7 @@ export default function MarkingWorkspace() {
         filename: `${(currentInput?.filename || "tile").replace(/\.[^.]+$/, "")}_vessels.png`,
       });
     } catch (err) {
-      setErrorMsg(err?.message || "Could not export PNG.");
+      setErrorState({ message: err?.message || "Could not export PNG.", isQuotaError: false });
     } finally {
       setExportingPng(false);
     }
@@ -163,6 +283,8 @@ export default function MarkingWorkspace() {
       `${(currentInput?.filename || "tile").replace(/\.[^.]+$/, "")}_vessels.csv`
     );
   };
+
+  const errorMsg = errorState.message;
 
   return (
     <section className="workspace-section" aria-label="Vessel marking workspace">
@@ -253,6 +375,15 @@ export default function MarkingWorkspace() {
             )}
             {errorMsg && <AlertTriangle size={16} aria-hidden="true" />}
             <span>{errorMsg || status.message}</span>
+            {errorState.isQuotaError && computeTarget !== "offline" && (
+              <button
+                type="button"
+                className="quota-switch-btn"
+                onClick={() => handleSwitchTarget("offline")}
+              >
+                Switch to Offline / Local Device
+              </button>
+            )}
           </div>
           <div className="status-right">
             {isBusy && <span className="mono">{elapsedSec.toFixed(1)}s</span>}
@@ -285,6 +416,109 @@ export default function MarkingWorkspace() {
         </div>
 
         <aside className="workspace-inspector" aria-label="Detection controls and results">
+          {/* Compute Target: Cloud ZeroGPU vs Offline Local Device */}
+          <div className="inspector-card">
+            <div className="card-head">
+              <h2>Compute Target</h2>
+              <span className="card-hint">
+                {computeTarget === "offline" ? "Your GPU / CPU" : "HF ZeroGPU"}
+              </span>
+            </div>
+
+            <div className="mode-toggle" role="radiogroup" aria-label="Compute target">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={computeTarget === "cloud"}
+                className={`mode-btn ${computeTarget === "cloud" ? "is-active" : ""}`}
+                onClick={() => handleSwitchTarget("cloud")}
+                disabled={isBusy}
+              >
+                <Cloud size={15} aria-hidden="true" />
+                <span>
+                  <strong>Cloud · ZeroGPU</strong>
+                  <small>Hosted Space</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={computeTarget === "offline"}
+                className={`mode-btn ${computeTarget === "offline" ? "is-active" : ""}`}
+                onClick={() => handleSwitchTarget("offline")}
+                disabled={isBusy}
+              >
+                <Laptop size={15} aria-hidden="true" />
+                <span>
+                  <strong>Offline · Local</strong>
+                  <small>Your GPU or CPU</small>
+                </span>
+              </button>
+            </div>
+
+            {computeTarget === "offline" && (
+              <div className="offline-panel">
+                <div className="offline-url-row">
+                  <label htmlFor="local-endpoint-input" className="sr-only">
+                    Local server URL
+                  </label>
+                  <input
+                    id="local-endpoint-input"
+                    type="url"
+                    className="offline-url-input mono"
+                    value={localUrl}
+                    onChange={(e) => setLocalUrl(e.target.value)}
+                    placeholder={DEFAULT_LOCAL_URL}
+                  />
+                  <button
+                    type="button"
+                    className="tool-btn"
+                    onClick={() => checkLocalConnection(localUrl)}
+                    disabled={localHealth.state === "checking"}
+                    aria-label="Check local server connection"
+                  >
+                    <RefreshCw
+                      size={14}
+                      className={localHealth.state === "checking" ? "spin" : ""}
+                      aria-hidden="true"
+                    />
+                    <span>Connect</span>
+                  </button>
+                </div>
+
+                {localHealth.state === "connected" && localHealth.info && (
+                  <p className="offline-status offline-ok">
+                    Connected ·{" "}
+                    <strong className="mono">
+                      {String(localHealth.info.device || "cpu").toUpperCase()}
+                    </strong>{" "}
+                    ({localHealth.info.models_loaded?.length || 4} models ready)
+                  </p>
+                )}
+
+                {localHealth.state === "unreachable" && (
+                  <div className="offline-help">
+                    <p className="offline-status offline-warn">{localHealth.error}</p>
+                    <p className="offline-steps">
+                      Run on your PC (uses CUDA GPU automatically if available, otherwise CPU; put the 4 weights in <code>weights/</code> once for 100% offline runs):
+                    </p>
+                    <div className="offline-cmd-box">
+                      <code className="mono">{OFFLINE_RUN_CMD}</code>
+                      <button
+                        type="button"
+                        className="tool-btn"
+                        onClick={handleCopyCmd}
+                        aria-label="Copy offline run command"
+                      >
+                        {copiedCmd ? <Check size={14} /> : <Copy size={14} />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Mode Switch */}
           <div className="inspector-card">
             <div className="card-head">

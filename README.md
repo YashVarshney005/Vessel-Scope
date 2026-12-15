@@ -1,12 +1,7 @@
 ---
 title: VesselScope — Kidney Vessel Detector
-emoji: 🔬
-colorFrom: blue
-colorTo: pink
 sdk: gradio
-sdk_version: "6.33.0"
 app_file: app.py
-pinned: false
 ---
 
 # VesselScope — Kidney Microvasculature Segmentation
@@ -84,15 +79,19 @@ Measured locally on CPU (`torch 2.9.1+cpu`) and on the deployed Hugging Face Zer
 
 ---
 
-## Run Locally
+## Run Locally & Offline Mode (Your Own GPU / CPU)
+
+If the Hugging Face Space's daily ZeroGPU quota is exhausted (or you want to run everything privately offline on your own device's GPU or CPU):
 
 1. Place the four weight files (`fold0_best.safetensors` / `.pth`, `fold1_best.*`, `fold10_best.*`, `fold11_best.*`) into `weights/`.
-2. Install Python dependencies and start the server (`python app.py` works on CPU or GPU; `@spaces.GPU` is a local no-op):
+2. Install Python dependencies and start the server (`python app.py` uses CUDA GPU automatically if available, otherwise CPU, and `@spaces.GPU` is a local no-op; you can also force a device with `VESSEL_DEVICE=cpu` or `VESSEL_DEVICE=cuda`):
    ```bash
    pip install -r requirements.txt
    python app.py
    ```
-3. Open `http://127.0.0.1:7860`.
+3. Either:
+   - Open `http://127.0.0.1:7860` directly in your browser (100% offline), **or**
+   - On the public website (<https://yashvarshney05-kidney-vessel-detector.hf.space/>), switch **Compute Target → Offline · Local** (default `http://127.0.0.1:7860`) and click **Connect** to run inference on your own device's GPU/CPU.
 4. *(Optional)* Rebuild the frontend into `static/` after editing `frontend/`:
    ```bash
    cd frontend
