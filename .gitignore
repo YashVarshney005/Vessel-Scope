@@ -1,0 +1,37 @@
+# Model weights and checkpoints (NEVER commit)
+weights/
+*.pth
+*.pt
+*.safetensors
+*.onnx
+*.bin
+
+# Secrets and tokens (NEVER commit)
+.env
+.env.*
+*.token
+hf_token*
+.huggingface/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Node / Frontend build
+frontend/node_modules/
+node_modules/
+.vite/
+dist/
+# Note: built frontend static files served by the server (static/) ARE committed per project setup
+
+# OS / Editors / Logs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

@@ -1,0 +1,9 @@
+gradio>=6.0
+spaces>=0.50
+torch
+torchvision
+safetensors
+huggingface_hub
+numpy
+opencv-python-headless
+scipy

@@ -1,0 +1,69 @@
+:root {
+  /* Stain & microscope palette */
+  --bg-deep: #0b1a17;
+  --bg-panel: #112520;
+  --bg-elevated: #17312b;
+  --border-subtle: #25473e;
+  --surface-glass: #e7ece8;
+  --surface-glass-muted: #d3dcd5;
+
+  --accent-pas: #b4235a;
+  --accent-pas-hover: #c92b67;
+  --accent-lime: #c8f031;
+  --accent-lime-hover: #d5f656;
+  --accent-ink: #2b3a67;
+
+  /* Accessible text tokens */
+  --text-on-dark: #e7ece8;
+  --text-muted-dark: #a9bdb5;
+  --text-on-light: #0b1a17;
+  --text-muted-light: #2b3a67;
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-deep);
+  color: var(--text-on-dark);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-lime);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
