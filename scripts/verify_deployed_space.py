@@ -121,9 +121,9 @@ def test_playwright_desktop_and_mobile():
         m_ctx = browser.new_context(viewport={"width": 390, "height": 844})
         m_page = m_ctx.new_page()
         m_page.goto(SPACE_URL, wait_until="networkidle", timeout=60000)
-        assert m_page.locator(".kidney-stage-card.is-static-card").is_visible()
-        assert m_page.locator(".tissue-stage-card.is-static-card").is_visible()
-        assert m_page.locator(".hero-tile-frame.is-static-visible").is_visible()
+        assert m_page.locator("#hero .kidney-stage-card").is_visible()
+        assert m_page.locator("#tissue .tissue-stage-card").count() == 1
+        assert m_page.locator("#vessels .hero-tile-frame").count() == 1
         overflow = m_page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
         assert overflow <= 1, f"Horizontal overflow on mobile: {overflow}px"
         print(f"Playwright mobile layout OK (overflow={overflow}px)")

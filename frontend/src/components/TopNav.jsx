@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink, Moon, Sun } from "lucide-react";
 
 const SECTIONS = [
   { id: "hero", label: "1. Kidney Hero" },
@@ -12,7 +12,7 @@ const SECTIONS = [
   { id: "footer", label: "8. Credits & model details" },
 ];
 
-export default function TopNav() {
+export default function TopNav({ theme, onToggleTheme }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
@@ -41,6 +41,8 @@ export default function TopNav() {
     }
   };
 
+  const isDark = theme === "dark";
+
   return (
     <header className="topbar">
       <a href="#hero" className="brand brand-link">
@@ -50,6 +52,18 @@ export default function TopNav() {
       </a>
 
       <nav className="topbar-actions" aria-label="Primary navigation">
+        <button
+          type="button"
+          className="theme-toggle-btn"
+          onClick={onToggleTheme}
+          aria-pressed={isDark}
+          aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+          title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+        >
+          {isDark ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+          <span>{isDark ? "Light" : "Dark"}</span>
+        </button>
+
         <a
           href="https://github.com/YashVarshney005/Vessel-Scope"
           target="_blank"
