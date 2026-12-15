@@ -121,7 +121,8 @@ def test_playwright_desktop_and_mobile():
         m_ctx = browser.new_context(viewport={"width": 390, "height": 844})
         m_page = m_ctx.new_page()
         m_page.goto(SPACE_URL, wait_until="networkidle", timeout=60000)
-        assert m_page.locator(".static-organ-backdrop").is_visible()
+        assert m_page.locator(".kidney-stage-card.is-static-card").is_visible()
+        assert m_page.locator(".tissue-stage-card.is-static-card").is_visible()
         assert m_page.locator(".hero-tile-frame.is-static-visible").is_visible()
         overflow = m_page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
         assert overflow <= 1, f"Horizontal overflow on mobile: {overflow}px"

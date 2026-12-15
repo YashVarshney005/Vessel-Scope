@@ -44,6 +44,8 @@ def test_marking_ui_sample_tiff_and_controls(live_server_url):
         assert page.locator("h1", has_text="Spot blood vessels inside PAS kidney tiles.").is_visible()
         assert page.get_by_role("link", name="Mark my image").is_visible()
         assert page.get_by_role("link", name="Skip intro").is_visible()
+        assert page.locator("a[href='https://github.com/YashVarshney005/Vessel-Scope']").count() >= 1
+        assert "[TODO]" not in page.locator("footer").inner_text()
 
         for sec_id in ("hero", "tissue", "vessels", "what-we-do", "how-it-works", "limits", "tool", "footer"):
             assert page.locator(f"#{sec_id}").count() == 1, f"Missing section #{sec_id}"
@@ -102,7 +104,8 @@ def test_marking_ui_sample_tiff_and_controls(live_server_url):
         )
         m_page = mobile_ctx.new_page()
         m_page.goto(live_server_url, wait_until="networkidle")
-        assert m_page.locator(".static-organ-backdrop").is_visible()
+        assert m_page.locator(".kidney-stage-card.is-static-card").is_visible()
+        assert m_page.locator(".tissue-stage-card.is-static-card").is_visible()
         assert m_page.locator(".hero-tile-frame.is-static-visible").is_visible()
         assert m_page.locator("#tool").is_visible()
         overflow = m_page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")

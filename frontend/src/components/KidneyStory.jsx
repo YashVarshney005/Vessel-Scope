@@ -2,19 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Layers } from "lucide-react";
 import heroSample from "../data/heroSampleDetections.json";
 
-function canRunInteractive3D() {
+function canAnimateScroll() {
   if (typeof window === "undefined") return false;
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
   if (window.matchMedia?.("(max-width: 767px)").matches) return false;
-  try {
-    const canvas = document.createElement("canvas");
-    return Boolean(
-      window.WebGLRenderingContext &&
-        (canvas.getContext("webgl2") || canvas.getContext("webgl"))
-    );
-  } catch {
-    return false;
-  }
+  return true;
 }
 
 function polygonsToSvgPath(polygons) {
@@ -30,14 +22,14 @@ function polygonsToSvgPath(polygons) {
 
 export default function KidneyStory() {
   const storyRootRef = useRef(null);
-  const glCanvasRef = useRef(null);
-  const gridLayerRef = useRef(null);
+  const bgLayerRef = useRef(null);
+  const kidneyCardRef = useRef(null);
+  const tissueCardRef = useRef(null);
   const tileFrameRef = useRef(null);
   const vesselPathsRef = useRef([]);
   const vesselFillsRef = useRef([]);
 
-  const [use3D, setUse3D] = useState(() => canRunInteractive3D());
-  const [glbReady, setGlbReady] = useState(false);
+  const [animatedMode] = useState(() => canAnimateScroll());
   const [drawnCount, setDrawnCount] = useState(heroSample.shown_count);
 
   const vesselItems = useMemo(
@@ -51,19 +43,17 @@ export default function KidneyStory() {
   );
 
   useEffect(() => {
-    if (!use3D) {
+    if (!animatedMode) {
       setDrawnCount(heroSample.shown_count);
       return;
     }
 
     let cancelled = false;
-    let stageController = null;
     let gsapCtx = null;
 
     async function setup() {
       try {
-        const [{ initKidneyStage }, gsapMod, scrollMod] = await Promise.all([
-          import("../three/kidneyStage.js"),
+        const [gsapMod, scrollMod] = await Promise.all([
           import("gsap"),
           import("gsap/ScrollTrigger"),
         ]);
@@ -73,25 +63,11 @@ export default function KidneyStory() {
         const ScrollTrigger = scrollMod.ScrollTrigger || scrollMod.default;
         gsap.registerPlugin(ScrollTrigger);
 
-        if (glCanvasRef.current) {
-          stageController = await initKidneyStage(glCanvasRef.current, {
-            onLoaded: () => {
-              if (!cancelled) setGlbReady(true);
-            },
-            onError: () => {
-              if (!cancelled) setUse3D(false);
-            },
-          });
-        }
-        if (cancelled || !stageController) return;
-
-        const progressState = { hero: 0, dive: 0 };
-
         gsapCtx = gsap.context(() => {
-          // Parallax depth layer for background microscope reticle
-          if (gridLayerRef.current) {
-            gsap.to(gridLayerRef.current, {
-              yPercent: -18,
+          // Parallax microscopy background drift
+          if (bgLayerRef.current) {
+            gsap.to(bgLayerRef.current, {
+              yPercent: -14,
               ease: "none",
               scrollTrigger: {
                 trigger: storyRootRef.current,
@@ -102,51 +78,78 @@ export default function KidneyStory() {
             });
           }
 
-          // Section 1: Hero kidney rotation tied to scroll
-          ScrollTrigger.create({
-            trigger: "#hero",
-            start: "top top",
-            end: "bottom top",
-            scrub: 0.5,
-            onUpdate: (self) => {
-              progressState.hero = self.progress;
-              stageController?.setProgress(progressState);
-            },
-          });
-
-          // Section 2: Dive into kidney -> flat PAS tile opens
-          if (tileFrameRef.current) {
+          // Section 1 (#hero): 3D-tilted Kidney cross-section rotates & zooms toward renal cortex
+          if (kidneyCardRef.current) {
             gsap.fromTo(
-              tileFrameRef.current,
-              {
-                opacity: 0,
-                scale: 0.42,
-                rotateX: 38,
-                rotateY: -16,
-                y: 44,
-              },
+              kidneyCardRef.current,
               {
                 opacity: 1,
                 scale: 1,
-                rotateX: 0,
-                rotateY: 0,
+                rotateY: -10,
+                rotateX: 5,
                 y: 0,
-                ease: "power2.out",
+              },
+              {
+                opacity: 0,
+                scale: 1.28,
+                rotateY: 14,
+                rotateX: -6,
+                y: -36,
+                ease: "power1.inOut",
                 scrollTrigger: {
                   trigger: "#tissue",
-                  start: "top 80%",
+                  start: "top 88%",
                   end: "center center",
-                  scrub: 0.6,
-                  onUpdate: (self) => {
-                    progressState.dive = self.progress;
-                    stageController?.setProgress(progressState);
-                  },
+                  scrub: 0.55,
                 },
               }
             );
           }
 
-          // Section 3: Real model vessel outlines draw onto tile as user scrolls
+          // Section 2 (#tissue): PAS Renal Corpuscle micrograph unfolds in 3D as user scrolls through section 2
+          if (tissueCardRef.current) {
+            const tissueTl = gsap.timeline({
+              scrollTrigger: {
+                trigger: "#tissue",
+                start: "top 85%",
+                end: "bottom 35%",
+                scrub: 0.55,
+              },
+            });
+            tissueTl
+              .fromTo(
+                tissueCardRef.current,
+                { opacity: 0, scale: 0.72, rotateX: 28, rotateY: -14, y: 48 },
+                { opacity: 1, scale: 1, rotateX: 4, rotateY: 0, y: 0, duration: 0.5, ease: "power2.out" }
+              )
+              .to(
+                tissueCardRef.current,
+                { opacity: 0, scale: 1.18, rotateX: -10, y: -24, duration: 0.5, ease: "power1.in" },
+                0.62
+              );
+          }
+
+          // Section 3 (#vessels): Flat 512x512 PAS tile opens and vessel contours draw themselves
+          if (tileFrameRef.current) {
+            gsap.fromTo(
+              tileFrameRef.current,
+              { opacity: 0, scale: 0.78, rotateX: 24, y: 40 },
+              {
+                opacity: 1,
+                scale: 1,
+                rotateX: 0,
+                y: 0,
+                ease: "power2.out",
+                scrollTrigger: {
+                  trigger: "#vessels",
+                  start: "top 85%",
+                  end: "top 40%",
+                  scrub: 0.5,
+                },
+              }
+            );
+          }
+
           const strokeEls = vesselPathsRef.current.filter(Boolean);
           const fillEls = vesselFillsRef.current.filter(Boolean);
           if (strokeEls.length > 0) {
@@ -158,8 +161,8 @@ export default function KidneyStory() {
             const tl = gsap.timeline({
               scrollTrigger: {
                 trigger: "#vessels",
-                start: "top 75%",
-                end: "center 30%",
+                start: "top 68%",
+                end: "center 28%",
                 scrub: 0.5,
                 onUpdate: (self) => {
                   const approx = Math.round(self.progress * heroSample.shown_count);
@@ -176,7 +179,7 @@ export default function KidneyStory() {
             }).to(
               fillEls,
               {
-                opacity: 0.24,
+                opacity: 0.25,
                 stagger: 0.03,
                 duration: 0.35,
                 ease: "none",
@@ -186,7 +189,7 @@ export default function KidneyStory() {
           }
         }, storyRootRef);
       } catch {
-        if (!cancelled) setUse3D(false);
+        setDrawnCount(heroSample.shown_count);
       }
     }
 
@@ -195,43 +198,61 @@ export default function KidneyStory() {
     return () => {
       cancelled = true;
       gsapCtx?.revert();
-      stageController?.destroy();
     };
-  }, [use3D]);
+  }, [animatedMode]);
 
   return (
     <div className="story-container" ref={storyRootRef}>
-      <div className="story-grid-layer" ref={gridLayerRef} aria-hidden="true" />
+      <div className="story-bg-photo" ref={bgLayerRef} aria-hidden="true" />
+      <div className="story-bg-veil" aria-hidden="true" />
 
       <div className="story-columns">
-        {/* Sticky Visual Stage (3D Kidney -> Flat PAS Tile -> Real Vessel Outlines) */}
+        {/* Sticky 3D-Perspective Visual Stage (Sections 1, 2, and 3) */}
         <div className="story-stage-col">
           <div className="story-stage-sticky">
-            {use3D ? (
-              <div className="webgl-wrap">
-                <canvas
-                  ref={glCanvasRef}
-                  className={`kidney-canvas ${glbReady ? "is-ready" : ""}`}
-                  aria-label="Interactive 3D HuBMAP kidney model"
+            {/* Layer 1 (Section 1): Anatomical Kidney Cross-Section */}
+            <div
+              ref={kidneyCardRef}
+              className={`stage-card kidney-stage-card ${!animatedMode ? "is-static-card" : ""}`}
+            >
+              <div className="stage-card-chrome">
+                <span className="stage-pill stage-pill-cobalt">01 · Renal Anatomy</span>
+                <span className="mono stage-sub">Cortex &amp; Arcuate Vessels</span>
+              </div>
+              <div className="kidney-artwork-wrap">
+                <img
+                  src="/images/Kidney_Cross_Section.png"
+                  alt="Anatomical cross-section of a human kidney showing cortical blood vessels"
+                  className="kidney-artwork-img"
                 />
-                {!glbReady && (
-                  <div className="stage-loading">Loading 3D kidney anatomy…</div>
-                )}
               </div>
-            ) : (
-              <div className="static-organ-backdrop" aria-hidden="true">
-                <div className="static-organ-ring" />
-                <span className="static-organ-tag">HuBMAP Kidney Cortex</span>
-              </div>
-            )}
+            </div>
 
-            {/* Flat PAS tile + real model SVG outlines (Section 2 & 3 target) */}
+            {/* Layer 2 (Section 2): High-mag PAS Glomerulus Micrograph */}
+            <div
+              ref={tissueCardRef}
+              className={`stage-card tissue-stage-card ${!animatedMode ? "is-static-card" : ""}`}
+            >
+              <div className="stage-card-chrome">
+                <span className="stage-pill stage-pill-teal">02 · PAS Histology</span>
+                <span className="mono stage-sub">Glomerular &amp; Tubular Cortex</span>
+              </div>
+              <div className="tissue-artwork-wrap">
+                <img
+                  src="/images/Renal_corpuscle.jpg"
+                  alt="PAS-stained kidney cortex micrograph showing a renal corpuscle and basement membranes"
+                  className="tissue-artwork-img"
+                />
+              </div>
+            </div>
+
+            {/* Layer 3 (Section 3): 512x512 HuBMAP Tile + Real Ensemble Vessel Outlines */}
             <div
               ref={tileFrameRef}
-              className={`hero-tile-frame ${!use3D ? "is-static-visible" : ""}`}
+              className={`hero-tile-frame ${!animatedMode ? "is-static-visible" : ""}`}
             >
               <div className="tile-chrome">
-                <span className="mono">512 × 512 px · PAS Stain</span>
+                <span className="stage-pill stage-pill-crimson">03 · Model Outlines</span>
                 <span className="mono tile-count">
                   {drawnCount}/{heroSample.shown_count} vessels
                 </span>
@@ -256,8 +277,8 @@ export default function KidneyStory() {
                           vesselFillsRef.current[idx] = el;
                         }}
                         d={det.pathD}
-                        fill="#C8F031"
-                        opacity={use3D ? 0 : 0.22}
+                        fill="#0D9488"
+                        opacity={animatedMode ? 0 : 0.25}
                       />
                       <path
                         ref={(el) => {
@@ -266,12 +287,12 @@ export default function KidneyStory() {
                         d={det.pathD}
                         fill="none"
                         stroke="#C8F031"
-                        strokeWidth={2.3}
+                        strokeWidth={2.5}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         data-dash={det.dashLen}
-                        strokeDasharray={use3D ? det.dashLen : undefined}
-                        strokeDashoffset={use3D ? det.dashLen : 0}
+                        strokeDasharray={animatedMode ? det.dashLen : undefined}
+                        strokeDashoffset={animatedMode ? det.dashLen : 0}
                       />
                     </g>
                   ))}
@@ -303,7 +324,7 @@ export default function KidneyStory() {
               </a>
             </div>
             <p className="hero-credit">
-              3D kidney reference: HuBMAP 3D Reference Object Library (VH_F_Kidney_L, CC BY 4.0).
+              Kidney cross-section illustration: Holly Fischer (CC BY 3.0) · Micrograph: Ed Uthman (CC BY-SA 2.0).
             </p>
           </section>
 
@@ -315,7 +336,7 @@ export default function KidneyStory() {
               Whole-slide kidney biopsies span gigapixels. Our model works at high-power cortical resolution, inspecting 512 × 512 pixel fields stained with Periodic Acid–Schiff (PAS) to highlight basement membranes in magenta and nuclei in haematoxylin blue.
             </p>
             <p className="step-detail">
-              Scroll down as the 3D kidney cortex opens into a flat histology tile ready for multi-view inference.
+              Scroll down as the cortical vasculature opens into microscopic PAS tissue ready for multi-view inference.
             </p>
           </section>
 

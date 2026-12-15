@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ExternalLink } from "lucide-react";
 
 const SECTIONS = [
   { id: "hero", label: "1. Kidney Hero" },
@@ -50,6 +50,16 @@ export default function TopNav() {
       </a>
 
       <nav className="topbar-actions" aria-label="Primary navigation">
+        <a
+          href="https://github.com/YashVarshney005/Vessel-Scope"
+          target="_blank"
+          rel="noreferrer"
+          className="nav-gh-link"
+        >
+          <span>GitHub</span>
+          <ExternalLink size={13} aria-hidden="true" />
+        </a>
+
         <a href="#tool" className="skip-intro-link">
           Skip intro
         </a>

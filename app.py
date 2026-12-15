@@ -73,6 +73,8 @@ if (STATIC_DIR / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
 if (STATIC_DIR / "models").is_dir():
     app.mount("/models", StaticFiles(directory=STATIC_DIR / "models"), name="models")
+if (STATIC_DIR / "images").is_dir():
+    app.mount("/images", StaticFiles(directory=STATIC_DIR / "images"), name="images")
 if SAMPLES_DIR.is_dir():
     app.mount("/samples", StaticFiles(directory=SAMPLES_DIR), name="samples")
 

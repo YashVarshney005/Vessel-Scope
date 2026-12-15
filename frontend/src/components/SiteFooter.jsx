@@ -26,7 +26,7 @@ export default function SiteFooter() {
           </div>
 
           <div className="footer-col">
-            <h3>Data &amp; 3D credits</h3>
+            <h3>Data &amp; image credits</h3>
             <p>
               Histology training &amp; sample tiles: <strong>HuBMAP Program</strong> (
               <a href="https://hubmapconsortium.org" target="_blank" rel="noreferrer">
@@ -35,18 +35,22 @@ export default function SiteFooter() {
               ).
             </p>
             <p>
-              3D kidney reference mesh (`VH_F_Kidney_L.glb`): HuBMAP 3D Reference Object Library (
-              <a href="https://humanatlas.io" target="_blank" rel="noreferrer">
-                humanatlas.io
-              </a>
-              ), licensed under <strong>CC BY 4.0</strong>.
+              Kidney cross-section illustration by Holly Fischer (CC BY 3.0) &amp; PAS renal corpuscle micrograph by Ed Uthman (CC BY-SA 2.0) via Wikimedia Commons.
             </p>
           </div>
 
           <div className="footer-col">
-            <h3>Links</h3>
-            <p>GitHub: <span className="mono">[TODO]</span></p>
-            <p>Contact: <span className="mono">[TODO]</span></p>
+            <h3>Repository</h3>
+            <p>
+              Source code on GitHub:{" "}
+              <a
+                href="https://github.com/YashVarshney005/Vessel-Scope"
+                target="_blank"
+                rel="noreferrer"
+              >
+                YashVarshney005/Vessel-Scope
+              </a>
+            </p>
           </div>
         </div>
 
